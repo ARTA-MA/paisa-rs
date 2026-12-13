@@ -322,7 +322,11 @@ impl StorageEngine {
 
 #[async_trait]
 pub trait LedgerRepository: Send + Sync {
-    async fn ingest_event(&self, event: PaymentEvent, now_ts: i64) -> Result<IngestOutcome, StorageError>;
+    async fn ingest_event(
+        &self,
+        event: PaymentEvent,
+        now_ts: i64,
+    ) -> Result<IngestOutcome, StorageError>;
     async fn list_events(&self) -> Vec<PaymentEvent>;
     async fn list_accounts(&self) -> Vec<Account>;
     async fn get_account_balance(&self, id: AccountId) -> Result<i64, StorageError>;
@@ -343,7 +347,11 @@ impl InMemoryRepository {
 
 #[async_trait]
 impl LedgerRepository for InMemoryRepository {
-    async fn ingest_event(&self, event: PaymentEvent, now_ts: i64) -> Result<IngestOutcome, StorageError> {
+    async fn ingest_event(
+        &self,
+        event: PaymentEvent,
+        now_ts: i64,
+    ) -> Result<IngestOutcome, StorageError> {
         let mut guard = self.inner.write().await;
         guard.ingest_and_post_event(event, now_ts)
     }
@@ -378,7 +386,9 @@ mod tests {
         let ds = SyntheticWorkloadGenerator::generate(5, 1_764_900_000);
         let ev = ds.events[0].clone();
 
-        let first = store.ingest_and_post_event(ev.clone(), 1_764_900_010).unwrap();
+        let first = store
+            .ingest_and_post_event(ev.clone(), 1_764_900_010)
+            .unwrap();
         assert!(matches!(first, IngestOutcome::Posted { .. }));
         assert_eq!(store.events.len(), 1);
         assert_eq!(store.outbox.len(), 1);

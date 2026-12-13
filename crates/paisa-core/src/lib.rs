@@ -7,8 +7,7 @@ use uuid::Uuid;
 
 /// Deterministic namespace UUID for Paisa-rs v5 identifiers.
 pub const PAISA_UUID_NAMESPACE: Uuid = Uuid::from_bytes([
-    0x70, 0x61, 0x69, 0x73, 0x61, 0x2d, 0x72, 0x73,
-    0x2d, 0x64, 0x65, 0x74, 0x65, 0x72, 0x6d, 0x01,
+    0x70, 0x61, 0x69, 0x73, 0x61, 0x2d, 0x72, 0x73, 0x2d, 0x64, 0x65, 0x74, 0x65, 0x72, 0x6d, 0x01,
 ]);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -51,7 +50,9 @@ impl FromStr for Currency {
             "EUR" => Ok(Currency::EUR),
             "GBP" => Ok(Currency::GBP),
             "INR" => Ok(Currency::INR),
-            other => Err(CoreError::Validation(format!("unsupported currency: {other}"))),
+            other => Err(CoreError::Validation(format!(
+                "unsupported currency: {other}"
+            ))),
         }
     }
 }
@@ -134,7 +135,9 @@ impl fmt::Display for Money {
 
 macro_rules! define_id {
     ($name:ident) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        #[derive(
+            Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+        )]
         #[serde(transparent)]
         pub struct $name(pub Uuid);
 
@@ -168,9 +171,9 @@ macro_rules! define_id {
             type Err = CoreError;
 
             fn from_str(s: &str) -> Result<Self, Self::Err> {
-                Uuid::parse_str(s)
-                    .map(Self)
-                    .map_err(|e| CoreError::Validation(format!("invalid {}: {e}", stringify!($name))))
+                Uuid::parse_str(s).map(Self).map_err(|e| {
+                    CoreError::Validation(format!("invalid {}: {e}", stringify!($name)))
+                })
             }
         }
     };
@@ -199,7 +202,9 @@ impl AccountType {
     pub fn normal_side(&self) -> EntrySide {
         match self {
             AccountType::Asset | AccountType::Expense => EntrySide::Debit,
-            AccountType::Liability | AccountType::Equity | AccountType::Revenue => EntrySide::Credit,
+            AccountType::Liability | AccountType::Equity | AccountType::Revenue => {
+                EntrySide::Credit
+            }
         }
     }
 

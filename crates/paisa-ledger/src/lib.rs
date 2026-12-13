@@ -179,8 +179,15 @@ impl Ledger {
     }
 
     pub fn balance_in(&self, id: &AccountId, currency: Currency) -> Result<i64, CoreError> {
-        let account = self.accounts.get(id).ok_or(CoreError::AccountNotFound(*id))?;
-        let totals = self.totals.get(&(*id, currency)).copied().unwrap_or_default();
+        let account = self
+            .accounts
+            .get(id)
+            .ok_or(CoreError::AccountNotFound(*id))?;
+        let totals = self
+            .totals
+            .get(&(*id, currency))
+            .copied()
+            .unwrap_or_default();
         totals
             .net_for_type(account.account_type)
             .ok_or(CoreError::Overflow)
@@ -195,7 +202,11 @@ impl Ledger {
     }
 
     /// Returns rolled-up balance including descendant child accounts in the given currency.
-    pub fn hierarchy_balance(&self, root_id: &AccountId, currency: Currency) -> Result<i64, CoreError> {
+    pub fn hierarchy_balance(
+        &self,
+        root_id: &AccountId,
+        currency: Currency,
+    ) -> Result<i64, CoreError> {
         if !self.accounts.contains_key(root_id) {
             return Err(CoreError::AccountNotFound(*root_id));
         }
@@ -216,7 +227,10 @@ impl Ledger {
         currency: Currency,
         as_of_ts: i64,
     ) -> Result<i64, CoreError> {
-        let account = self.accounts.get(id).ok_or(CoreError::AccountNotFound(*id))?;
+        let account = self
+            .accounts
+            .get(id)
+            .ok_or(CoreError::AccountNotFound(*id))?;
         let mut totals = AccountTotals::default();
         for journal in &self.journals {
             if journal.created_at > as_of_ts {
@@ -253,7 +267,10 @@ impl Ledger {
         from_ts: Option<i64>,
         to_ts: Option<i64>,
     ) -> Result<Vec<AccountStatementEntry>, CoreError> {
-        let account = self.accounts.get(id).ok_or(CoreError::AccountNotFound(*id))?;
+        let account = self
+            .accounts
+            .get(id)
+            .ok_or(CoreError::AccountNotFound(*id))?;
         let mut running_by_currency: BTreeMap<Currency, i64> = BTreeMap::new();
         let mut out = Vec::new();
 
@@ -332,7 +349,9 @@ impl Ledger {
                 duplicate_idempotency_keys.push(j.idempotency_key.clone());
             }
             for e in &j.entries {
-                let t = recomputed.entry((e.account_id, e.money.currency)).or_default();
+                let t = recomputed
+                    .entry((e.account_id, e.money.currency))
+                    .or_default();
                 match e.side {
                     EntrySide::Debit => t.debits += e.money.amount_minor,
                     EntrySide::Credit => t.credits += e.money.amount_minor,
@@ -407,7 +426,11 @@ impl Ledger {
             .collect();
 
         let mut journals: Vec<&JournalTransaction> = self.journals.iter().collect();
-        journals.sort_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| a.id.cmp(&b.id)));
+        journals.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.id.cmp(&b.id))
+        });
 
         let state = CanonicalState {
             accounts: &self.accounts,
@@ -597,7 +620,9 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            ledger.balance_at(&std_acc.gateway_clearing, Currency::USD, 250).unwrap(),
+            ledger
+                .balance_at(&std_acc.gateway_clearing, Currency::USD, 250)
+                .unwrap(),
             2500
         );
         assert_eq!(ledger.balance(&std_acc.gateway_clearing), 0);

@@ -142,8 +142,7 @@ impl ReplayEngine {
             .map(|orig| compute_balance_diffs(orig, &shadow))
             .unwrap_or_default();
 
-        let deterministic =
-            replayed_state_hash.hex == original_state_hash.hex && diffs.is_empty();
+        let deterministic = replayed_state_hash.hex == original_state_hash.hex && diffs.is_empty();
         let invariant_report = shadow.verify_integrity();
 
         ReplayReport {
@@ -368,7 +367,10 @@ mod tests {
             1_764_905_000,
         );
 
-        assert_eq!(report_a.replayed_state_hash.hex, report_b.replayed_state_hash.hex);
+        assert_eq!(
+            report_a.replayed_state_hash.hex,
+            report_b.replayed_state_hash.hex
+        );
         assert!(report_a.invariant_report.valid);
         assert!(report_b.invariant_report.valid);
 
@@ -380,6 +382,9 @@ mod tests {
             None,
             1_764_905_000,
         );
-        assert_eq!(resumed.replayed_state_hash.hex, report_a.replayed_state_hash.hex);
+        assert_eq!(
+            resumed.replayed_state_hash.hex,
+            report_a.replayed_state_hash.hex
+        );
     }
 }
