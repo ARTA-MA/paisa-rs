@@ -296,8 +296,8 @@ impl Ledger {
                     .checked_add(signed_delta)
                     .ok_or(CoreError::Overflow)?;
 
-                let after_from = from_ts.map_or(true, |f| journal.created_at >= f);
-                let before_to = to_ts.map_or(true, |t| journal.created_at <= t);
+                let after_from = from_ts.is_none_or(|f| journal.created_at >= f);
+                let before_to = to_ts.is_none_or(|t| journal.created_at <= t);
                 if after_from && before_to {
                     out.push(AccountStatementEntry {
                         journal_id: journal.id,
