@@ -49,6 +49,21 @@ pub struct IntegrityReport {
     pub duplicate_idempotency_keys: Vec<String>,
 }
 
+/// Field bundle for [`Ledger::create_account_simple`].
+///
+/// A struct keeps the constructor inside clippy's argument limit and makes call
+/// sites read as named fields instead of a long positional list.
+#[derive(Debug, Clone)]
+pub struct AccountSpec {
+    pub id: AccountId,
+    pub code: String,
+    pub name: String,
+    pub account_type: AccountType,
+    pub currency: Currency,
+    pub non_negative: bool,
+    pub created_at: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ledger {
     pub accounts: BTreeMap<AccountId, Account>,
@@ -81,24 +96,15 @@ impl Ledger {
         self.totals.entry(key).or_default();
     }
 
-    pub fn create_account_simple(
-        &mut self,
-        id: AccountId,
-        code: impl Into<String>,
-        name: impl Into<String>,
-        account_type: AccountType,
-        currency: Currency,
-        non_negative: bool,
-        created_at: i64,
-    ) {
+    pub fn create_account_simple(&mut self, spec: AccountSpec) {
         self.create_account(Account::new(
-            id,
-            code,
-            name,
-            account_type,
-            currency,
-            non_negative,
-            created_at,
+            spec.id,
+            spec.code,
+            spec.name,
+            spec.account_type,
+            spec.currency,
+            spec.non_negative,
+            spec.created_at,
         ));
     }
 
@@ -467,60 +473,60 @@ impl StandardAccounts {
     }
 
     pub fn install(&self, ledger: &mut Ledger, currency: Currency, created_at: i64) {
-        ledger.create_account_simple(
-            self.gateway_clearing,
-            "1010",
-            format!("Gateway Clearing ({currency})"),
-            AccountType::Asset,
+        ledger.create_account_simple(AccountSpec {
+            id: self.gateway_clearing,
+            code: "1010".to_string(),
+            name: format!("Gateway Clearing ({currency})"),
+            account_type: AccountType::Asset,
             currency,
-            true,
+            non_negative: true,
             created_at,
-        );
-        ledger.create_account_simple(
-            self.bank_settlement,
-            "1020",
-            format!("Bank Settlement ({currency})"),
-            AccountType::Asset,
+        });
+        ledger.create_account_simple(AccountSpec {
+            id: self.bank_settlement,
+            code: "1020".to_string(),
+            name: format!("Bank Settlement ({currency})"),
+            account_type: AccountType::Asset,
             currency,
-            true,
+            non_negative: true,
             created_at,
-        );
-        ledger.create_account_simple(
-            self.merchant_payable,
-            "2010",
-            format!("Merchant Payable ({currency})"),
-            AccountType::Liability,
+        });
+        ledger.create_account_simple(AccountSpec {
+            id: self.merchant_payable,
+            code: "2010".to_string(),
+            name: format!("Merchant Payable ({currency})"),
+            account_type: AccountType::Liability,
             currency,
-            false,
+            non_negative: false,
             created_at,
-        );
-        ledger.create_account_simple(
-            self.gateway_fees,
-            "5010",
-            format!("Gateway Fee Expense ({currency})"),
-            AccountType::Expense,
+        });
+        ledger.create_account_simple(AccountSpec {
+            id: self.gateway_fees,
+            code: "5010".to_string(),
+            name: format!("Gateway Fee Expense ({currency})"),
+            account_type: AccountType::Expense,
             currency,
-            true,
+            non_negative: true,
             created_at,
-        );
-        ledger.create_account_simple(
-            self.platform_revenue,
-            "4010",
-            format!("Platform Fee Revenue ({currency})"),
-            AccountType::Revenue,
+        });
+        ledger.create_account_simple(AccountSpec {
+            id: self.platform_revenue,
+            code: "4010".to_string(),
+            name: format!("Platform Fee Revenue ({currency})"),
+            account_type: AccountType::Revenue,
             currency,
-            false,
+            non_negative: false,
             created_at,
-        );
-        ledger.create_account_simple(
-            self.equity_seed,
-            "3010",
-            format!("System Seed Equity ({currency})"),
-            AccountType::Equity,
+        });
+        ledger.create_account_simple(AccountSpec {
+            id: self.equity_seed,
+            code: "3010".to_string(),
+            name: format!("System Seed Equity ({currency})"),
+            account_type: AccountType::Equity,
             currency,
-            false,
+            non_negative: false,
             created_at,
-        );
+        });
     }
 }
 

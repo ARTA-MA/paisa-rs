@@ -106,7 +106,7 @@ impl ReplayEngine {
         let interval = self.config.checkpoint_interval.max(1);
 
         for (idx, ev) in filtered.iter().enumerate() {
-            if let Err(_) = ev.validate() {
+            if ev.validate().is_err() {
                 failed += 1;
                 continue;
             }

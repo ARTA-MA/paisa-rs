@@ -420,7 +420,7 @@ async fn get_prometheus_metrics(State(state): State<AppState>) -> impl IntoRespo
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum IngestEventRequest {
-    Single(RawPaymentPayload),
+    Single(Box<RawPaymentPayload>),
     Batch { events: Vec<RawPaymentPayload> },
 }
 
@@ -436,7 +436,7 @@ async fn post_events(
     Json(payload): Json<IngestEventRequest>,
 ) -> Result<(StatusCode, Json<IngestEventsResponse>), ApiError> {
     let items = match payload {
-        IngestEventRequest::Single(one) => vec![one],
+        IngestEventRequest::Single(one) => vec![*one],
         IngestEventRequest::Batch { events } => events,
     };
     let now_ts = Utc::now().timestamp();
@@ -514,10 +514,10 @@ async fn list_events(
         .filter(|e| {
             ccy_upper
                 .as_ref()
-                .map_or(true, |c| e.currency.code() == c.as_str())
+                .is_none_or(|c| e.currency.code() == c.as_str())
         })
         .filter(|e| {
-            q_lower.as_ref().map_or(true, |q| {
+            q_lower.as_ref().is_none_or(|q| {
                 e.payment_ref.to_ascii_lowercase().contains(q)
                     || e.merchant_id.to_ascii_lowercase().contains(q)
                     || e.idempotency_key.to_ascii_lowercase().contains(q)
@@ -941,7 +941,7 @@ async fn list_exceptions(
         .iter()
         .filter_map(|v| serde_json::from_value::<ReconciliationException>(v.clone()).ok())
         .filter(|e| {
-            status_filter.as_ref().map_or(true, |f| match f.as_str() {
+            status_filter.as_ref().is_none_or(|f| match f.as_str() {
                 "OPEN" => e.status == ExceptionStatus::Open,
                 "RESOLVED" => e.status == ExceptionStatus::Resolved,
                 "IGNORED" => e.status == ExceptionStatus::Ignored,
