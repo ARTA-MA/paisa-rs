@@ -147,11 +147,7 @@ impl IngestionPipeline {
         }
     }
 
-    pub fn ingest_event(
-        &mut self,
-        event: PaymentEvent,
-        now_ts: i64,
-    ) -> Result<bool, CoreError> {
+    pub fn ingest_event(&mut self, event: PaymentEvent, now_ts: i64) -> Result<bool, CoreError> {
         event.validate()?;
         if let Some(orig) = self.seen_keys.get(&event.idempotency_key) {
             self.duplicates.push(DuplicateRecord {
@@ -196,7 +192,8 @@ impl IngestionPipeline {
                             self.duplicates.push(dup.clone());
                             duplicates.push(dup);
                         } else {
-                            self.seen_keys.insert(ev.idempotency_key.clone(), ev.event_id);
+                            self.seen_keys
+                                .insert(ev.idempotency_key.clone(), ev.event_id);
                             accepted.push(ev);
                         }
                     }
@@ -245,10 +242,19 @@ pub fn event_to_journal(event: &PaymentEvent) -> Result<JournalTransaction, Core
 
     let entries = match event.event_type.as_str() {
         "SETTLEMENT_RECEIVED" | "BANK_SETTLED" => {
-            let net_minor = event.amount_minor.checked_sub(fee_minor).ok_or(CoreError::Overflow)?;
+            let net_minor = event
+                .amount_minor
+                .checked_sub(fee_minor)
+                .ok_or(CoreError::Overflow)?;
             let mut list = vec![
-                JournalEntry::debit(accounts.bank_settlement, Money::new(net_minor, event.currency)),
-                JournalEntry::credit(accounts.gateway_clearing, Money::new(event.amount_minor, event.currency)),
+                JournalEntry::debit(
+                    accounts.bank_settlement,
+                    Money::new(net_minor, event.currency),
+                ),
+                JournalEntry::credit(
+                    accounts.gateway_clearing,
+                    Money::new(event.amount_minor, event.currency),
+                ),
             ];
             if fee_minor > 0 {
                 list.push(JournalEntry::debit(
@@ -260,15 +266,30 @@ pub fn event_to_journal(event: &PaymentEvent) -> Result<JournalTransaction, Core
         }
         "REFUND_INITIATED" | "PAYMENT_REFUNDED" => {
             vec![
-                JournalEntry::debit(accounts.merchant_payable, Money::new(event.amount_minor, event.currency)),
-                JournalEntry::credit(accounts.gateway_clearing, Money::new(event.amount_minor, event.currency)),
+                JournalEntry::debit(
+                    accounts.merchant_payable,
+                    Money::new(event.amount_minor, event.currency),
+                ),
+                JournalEntry::credit(
+                    accounts.gateway_clearing,
+                    Money::new(event.amount_minor, event.currency),
+                ),
             ]
         }
         _ => {
-            let merchant_net = event.amount_minor.checked_sub(fee_minor).ok_or(CoreError::Overflow)?;
+            let merchant_net = event
+                .amount_minor
+                .checked_sub(fee_minor)
+                .ok_or(CoreError::Overflow)?;
             let mut list = vec![
-                JournalEntry::debit(accounts.gateway_clearing, Money::new(event.amount_minor, event.currency)),
-                JournalEntry::credit(accounts.merchant_payable, Money::new(merchant_net, event.currency)),
+                JournalEntry::debit(
+                    accounts.gateway_clearing,
+                    Money::new(event.amount_minor, event.currency),
+                ),
+                JournalEntry::credit(
+                    accounts.merchant_payable,
+                    Money::new(merchant_net, event.currency),
+                ),
             ];
             if fee_minor > 0 {
                 list.push(JournalEntry::credit(

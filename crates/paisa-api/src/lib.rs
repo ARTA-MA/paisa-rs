@@ -78,7 +78,10 @@ pub fn seed_demo_data(store: &mut StorageEngine, metrics: &MetricsRegistry, coun
 
     // Run initial 3-way reconciliation
     let recon_engine = ReconciliationEngine::default();
-    let run_id = ReconciliationId::deterministic(&format!("demo-recon-{count}-{}", store.reconciliation_runs.len() + 1));
+    let run_id = ReconciliationId::deterministic(&format!(
+        "demo-recon-{count}-{}",
+        store.reconciliation_runs.len() + 1
+    ));
     let report = recon_engine.reconcile(
         &store.events,
         &store.bank_lines,
@@ -94,14 +97,20 @@ pub fn seed_demo_data(store: &mut StorageEngine, metrics: &MetricsRegistry, coun
     if let Ok(v) = serde_json::to_value(&report) {
         store.reconciliation_runs.push(v);
     }
-    metrics.reconciliation_runs_total.fetch_add(1, Ordering::Relaxed);
     metrics
-        .reconciliation_exceptions_open
-        .store(count_open_exceptions(&store.exceptions) as u64, Ordering::Relaxed);
+        .reconciliation_runs_total
+        .fetch_add(1, Ordering::Relaxed);
+    metrics.reconciliation_exceptions_open.store(
+        count_open_exceptions(&store.exceptions) as u64,
+        Ordering::Relaxed,
+    );
 
     // Run initial deterministic replay verification
     let replay_engine = ReplayEngine::default();
-    let replay_id = ReplayId::deterministic(&format!("demo-replay-{count}-{}", store.replay_runs.len() + 1));
+    let replay_id = ReplayId::deterministic(&format!(
+        "demo-replay-{count}-{}",
+        store.replay_runs.len() + 1
+    ));
     let replay_report = replay_engine.replay_events(
         replay_id,
         "seeded-demo-dataset",
@@ -215,7 +224,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/openapi.json", get(get_openapi))
         .route("/v1/events", post(post_events).get(list_events))
         .route("/v1/statements", post(post_statements).get(list_statements))
-        .route("/v1/reconcile", post(post_reconcile).get(list_reconcile_runs))
+        .route(
+            "/v1/reconcile",
+            post(post_reconcile).get(list_reconcile_runs),
+        )
         .route("/v1/reconcile/:id", get(get_reconcile_run))
         .route("/v1/ledger/accounts", get(list_accounts))
         .route("/v1/ledger/accounts/:id", get(get_account_detail))
@@ -408,7 +420,7 @@ async fn get_prometheus_metrics(State(state): State<AppState>) -> impl IntoRespo
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum IngestEventRequest {
-    Single(RawPaymentPayload),
+    Single(Box<RawPaymentPayload>),
     Batch { events: Vec<RawPaymentPayload> },
 }
 
@@ -424,7 +436,7 @@ async fn post_events(
     Json(payload): Json<IngestEventRequest>,
 ) -> Result<(StatusCode, Json<IngestEventsResponse>), ApiError> {
     let items = match payload {
-        IngestEventRequest::Single(one) => vec![one],
+        IngestEventRequest::Single(one) => vec![*one],
         IngestEventRequest::Batch { events } => events,
     };
     let now_ts = Utc::now().timestamp();
@@ -439,12 +451,21 @@ async fn post_events(
         match outcome {
             IngestOutcome::Posted { .. } => {
                 accepted += 1;
-                state.metrics.events_ingested_total.fetch_add(1, Ordering::Relaxed);
-                state.metrics.journals_posted_total.fetch_add(1, Ordering::Relaxed);
+                state
+                    .metrics
+                    .events_ingested_total
+                    .fetch_add(1, Ordering::Relaxed);
+                state
+                    .metrics
+                    .journals_posted_total
+                    .fetch_add(1, Ordering::Relaxed);
             }
             IngestOutcome::Duplicate { .. } => {
                 duplicates += 1;
-                state.metrics.events_duplicated_total.fetch_add(1, Ordering::Relaxed);
+                state
+                    .metrics
+                    .events_duplicated_total
+                    .fetch_add(1, Ordering::Relaxed);
             }
         }
         outcomes.push(outcome);
@@ -493,10 +514,10 @@ async fn list_events(
         .filter(|e| {
             ccy_upper
                 .as_ref()
-                .map_or(true, |c| e.currency.code() == c.as_str())
+                .is_none_or(|c| e.currency.code() == c.as_str())
         })
         .filter(|e| {
-            q_lower.as_ref().map_or(true, |q| {
+            q_lower.as_ref().is_none_or(|q| {
                 e.payment_ref.to_ascii_lowercase().contains(q)
                     || e.merchant_id.to_ascii_lowercase().contains(q)
                     || e.idempotency_key.to_ascii_lowercase().contains(q)
@@ -630,11 +651,14 @@ async fn post_reconcile(
         .reconciliation_runs
         .push(serde_json::to_value(&report).map_err(|e| ApiError::internal(e.to_string()))?);
 
-    state.metrics.reconciliation_runs_total.fetch_add(1, Ordering::Relaxed);
     state
         .metrics
-        .reconciliation_exceptions_open
-        .store(count_open_exceptions(&store.exceptions) as u64, Ordering::Relaxed);
+        .reconciliation_runs_total
+        .fetch_add(1, Ordering::Relaxed);
+    state.metrics.reconciliation_exceptions_open.store(
+        count_open_exceptions(&store.exceptions) as u64,
+        Ordering::Relaxed,
+    );
 
     Ok((StatusCode::CREATED, Json(report)))
 }
@@ -786,12 +810,19 @@ async fn get_journal_entry(
 
 async fn list_journals(State(state): State<AppState>) -> Json<Vec<JournalTransaction>> {
     let store = state.store.read().await;
-    Json(store.ledger.journals.iter().rev().take(150).cloned().collect())
+    Json(
+        store
+            .ledger
+            .journals
+            .iter()
+            .rev()
+            .take(150)
+            .cloned()
+            .collect(),
+    )
 }
 
-async fn get_ledger_integrity(
-    State(state): State<AppState>,
-) -> Json<serde_json::Value> {
+async fn get_ledger_integrity(State(state): State<AppState>) -> Json<serde_json::Value> {
     let store = state.store.read().await;
     let integrity = store.ledger.verify_integrity();
     let hash = store.ledger.state_hash();
@@ -861,7 +892,10 @@ async fn post_replay(
     store
         .replay_runs
         .push(serde_json::to_value(&report).map_err(|e| ApiError::internal(e.to_string()))?);
-    state.metrics.replay_runs_total.fetch_add(1, Ordering::Relaxed);
+    state
+        .metrics
+        .replay_runs_total
+        .fetch_add(1, Ordering::Relaxed);
 
     Ok((StatusCode::CREATED, Json(report)))
 }
@@ -907,7 +941,7 @@ async fn list_exceptions(
         .iter()
         .filter_map(|v| serde_json::from_value::<ReconciliationException>(v.clone()).ok())
         .filter(|e| {
-            status_filter.as_ref().map_or(true, |f| match f.as_str() {
+            status_filter.as_ref().is_none_or(|f| match f.as_str() {
                 "OPEN" => e.status == ExceptionStatus::Open,
                 "RESOLVED" => e.status == ExceptionStatus::Resolved,
                 "IGNORED" => e.status == ExceptionStatus::Ignored,
@@ -956,10 +990,10 @@ async fn resolve_exception(
         .filter_map(|e| serde_json::to_value(e).ok())
         .collect();
 
-    state
-        .metrics
-        .reconciliation_exceptions_open
-        .store(count_open_exceptions(&store.exceptions) as u64, Ordering::Relaxed);
+    state.metrics.reconciliation_exceptions_open.store(
+        count_open_exceptions(&store.exceptions) as u64,
+        Ordering::Relaxed,
+    );
 
     Ok(Json(updated))
 }

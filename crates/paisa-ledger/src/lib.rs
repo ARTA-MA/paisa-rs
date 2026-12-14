@@ -49,6 +49,21 @@ pub struct IntegrityReport {
     pub duplicate_idempotency_keys: Vec<String>,
 }
 
+/// Field bundle for [`Ledger::create_account_simple`].
+///
+/// A struct keeps the constructor inside clippy's argument limit and makes call
+/// sites read as named fields instead of a long positional list.
+#[derive(Debug, Clone)]
+pub struct AccountSpec {
+    pub id: AccountId,
+    pub code: String,
+    pub name: String,
+    pub account_type: AccountType,
+    pub currency: Currency,
+    pub non_negative: bool,
+    pub created_at: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ledger {
     pub accounts: BTreeMap<AccountId, Account>,
@@ -81,24 +96,15 @@ impl Ledger {
         self.totals.entry(key).or_default();
     }
 
-    pub fn create_account_simple(
-        &mut self,
-        id: AccountId,
-        code: impl Into<String>,
-        name: impl Into<String>,
-        account_type: AccountType,
-        currency: Currency,
-        non_negative: bool,
-        created_at: i64,
-    ) {
+    pub fn create_account_simple(&mut self, spec: AccountSpec) {
         self.create_account(Account::new(
-            id,
-            code,
-            name,
-            account_type,
-            currency,
-            non_negative,
-            created_at,
+            spec.id,
+            spec.code,
+            spec.name,
+            spec.account_type,
+            spec.currency,
+            spec.non_negative,
+            spec.created_at,
         ));
     }
 
@@ -179,8 +185,15 @@ impl Ledger {
     }
 
     pub fn balance_in(&self, id: &AccountId, currency: Currency) -> Result<i64, CoreError> {
-        let account = self.accounts.get(id).ok_or(CoreError::AccountNotFound(*id))?;
-        let totals = self.totals.get(&(*id, currency)).copied().unwrap_or_default();
+        let account = self
+            .accounts
+            .get(id)
+            .ok_or(CoreError::AccountNotFound(*id))?;
+        let totals = self
+            .totals
+            .get(&(*id, currency))
+            .copied()
+            .unwrap_or_default();
         totals
             .net_for_type(account.account_type)
             .ok_or(CoreError::Overflow)
@@ -195,7 +208,11 @@ impl Ledger {
     }
 
     /// Returns rolled-up balance including descendant child accounts in the given currency.
-    pub fn hierarchy_balance(&self, root_id: &AccountId, currency: Currency) -> Result<i64, CoreError> {
+    pub fn hierarchy_balance(
+        &self,
+        root_id: &AccountId,
+        currency: Currency,
+    ) -> Result<i64, CoreError> {
         if !self.accounts.contains_key(root_id) {
             return Err(CoreError::AccountNotFound(*root_id));
         }
@@ -216,7 +233,10 @@ impl Ledger {
         currency: Currency,
         as_of_ts: i64,
     ) -> Result<i64, CoreError> {
-        let account = self.accounts.get(id).ok_or(CoreError::AccountNotFound(*id))?;
+        let account = self
+            .accounts
+            .get(id)
+            .ok_or(CoreError::AccountNotFound(*id))?;
         let mut totals = AccountTotals::default();
         for journal in &self.journals {
             if journal.created_at > as_of_ts {
@@ -253,7 +273,10 @@ impl Ledger {
         from_ts: Option<i64>,
         to_ts: Option<i64>,
     ) -> Result<Vec<AccountStatementEntry>, CoreError> {
-        let account = self.accounts.get(id).ok_or(CoreError::AccountNotFound(*id))?;
+        let account = self
+            .accounts
+            .get(id)
+            .ok_or(CoreError::AccountNotFound(*id))?;
         let mut running_by_currency: BTreeMap<Currency, i64> = BTreeMap::new();
         let mut out = Vec::new();
 
@@ -279,8 +302,8 @@ impl Ledger {
                     .checked_add(signed_delta)
                     .ok_or(CoreError::Overflow)?;
 
-                let after_from = from_ts.map_or(true, |f| journal.created_at >= f);
-                let before_to = to_ts.map_or(true, |t| journal.created_at <= t);
+                let after_from = from_ts.is_none_or(|f| journal.created_at >= f);
+                let before_to = to_ts.is_none_or(|t| journal.created_at <= t);
                 if after_from && before_to {
                     out.push(AccountStatementEntry {
                         journal_id: journal.id,
@@ -332,7 +355,9 @@ impl Ledger {
                 duplicate_idempotency_keys.push(j.idempotency_key.clone());
             }
             for e in &j.entries {
-                let t = recomputed.entry((e.account_id, e.money.currency)).or_default();
+                let t = recomputed
+                    .entry((e.account_id, e.money.currency))
+                    .or_default();
                 match e.side {
                     EntrySide::Debit => t.debits += e.money.amount_minor,
                     EntrySide::Credit => t.credits += e.money.amount_minor,
@@ -407,7 +432,11 @@ impl Ledger {
             .collect();
 
         let mut journals: Vec<&JournalTransaction> = self.journals.iter().collect();
-        journals.sort_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| a.id.cmp(&b.id)));
+        journals.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.id.cmp(&b.id))
+        });
 
         let state = CanonicalState {
             accounts: &self.accounts,
@@ -444,60 +473,60 @@ impl StandardAccounts {
     }
 
     pub fn install(&self, ledger: &mut Ledger, currency: Currency, created_at: i64) {
-        ledger.create_account_simple(
-            self.gateway_clearing,
-            "1010",
-            format!("Gateway Clearing ({currency})"),
-            AccountType::Asset,
+        ledger.create_account_simple(AccountSpec {
+            id: self.gateway_clearing,
+            code: "1010".to_string(),
+            name: format!("Gateway Clearing ({currency})"),
+            account_type: AccountType::Asset,
             currency,
-            true,
+            non_negative: true,
             created_at,
-        );
-        ledger.create_account_simple(
-            self.bank_settlement,
-            "1020",
-            format!("Bank Settlement ({currency})"),
-            AccountType::Asset,
+        });
+        ledger.create_account_simple(AccountSpec {
+            id: self.bank_settlement,
+            code: "1020".to_string(),
+            name: format!("Bank Settlement ({currency})"),
+            account_type: AccountType::Asset,
             currency,
-            true,
+            non_negative: true,
             created_at,
-        );
-        ledger.create_account_simple(
-            self.merchant_payable,
-            "2010",
-            format!("Merchant Payable ({currency})"),
-            AccountType::Liability,
+        });
+        ledger.create_account_simple(AccountSpec {
+            id: self.merchant_payable,
+            code: "2010".to_string(),
+            name: format!("Merchant Payable ({currency})"),
+            account_type: AccountType::Liability,
             currency,
-            false,
+            non_negative: false,
             created_at,
-        );
-        ledger.create_account_simple(
-            self.gateway_fees,
-            "5010",
-            format!("Gateway Fee Expense ({currency})"),
-            AccountType::Expense,
+        });
+        ledger.create_account_simple(AccountSpec {
+            id: self.gateway_fees,
+            code: "5010".to_string(),
+            name: format!("Gateway Fee Expense ({currency})"),
+            account_type: AccountType::Expense,
             currency,
-            true,
+            non_negative: true,
             created_at,
-        );
-        ledger.create_account_simple(
-            self.platform_revenue,
-            "4010",
-            format!("Platform Fee Revenue ({currency})"),
-            AccountType::Revenue,
+        });
+        ledger.create_account_simple(AccountSpec {
+            id: self.platform_revenue,
+            code: "4010".to_string(),
+            name: format!("Platform Fee Revenue ({currency})"),
+            account_type: AccountType::Revenue,
             currency,
-            false,
+            non_negative: false,
             created_at,
-        );
-        ledger.create_account_simple(
-            self.equity_seed,
-            "3010",
-            format!("System Seed Equity ({currency})"),
-            AccountType::Equity,
+        });
+        ledger.create_account_simple(AccountSpec {
+            id: self.equity_seed,
+            code: "3010".to_string(),
+            name: format!("System Seed Equity ({currency})"),
+            account_type: AccountType::Equity,
             currency,
-            false,
+            non_negative: false,
             created_at,
-        );
+        });
     }
 }
 
@@ -597,7 +626,9 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            ledger.balance_at(&std_acc.gateway_clearing, Currency::USD, 250).unwrap(),
+            ledger
+                .balance_at(&std_acc.gateway_clearing, Currency::USD, 250)
+                .unwrap(),
             2500
         );
         assert_eq!(ledger.balance(&std_acc.gateway_clearing), 0);

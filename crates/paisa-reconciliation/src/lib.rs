@@ -165,7 +165,10 @@ impl ReconciliationEngine {
 
             // 1. Missing in Ledger check
             if ledger_journals.is_empty() {
-                let bank_matches = bank_by_ref.get(&ev.payment_ref).cloned().unwrap_or_default();
+                let bank_matches = bank_by_ref
+                    .get(&ev.payment_ref)
+                    .cloned()
+                    .unwrap_or_default();
                 for b in &bank_matches {
                     consumed_bank_ids.insert(b.id);
                 }
@@ -199,17 +202,25 @@ impl ReconciliationEngine {
             }
 
             // 2. Match against bank statement lines (exact ref first, then unreserved fuzzy ref)
-            let mut matched_lines = bank_by_ref.get(&ev.payment_ref).cloned().unwrap_or_default();
+            let mut matched_lines = bank_by_ref
+                .get(&ev.payment_ref)
+                .cloned()
+                .unwrap_or_default();
             let mut used_fuzzy = false;
 
             if matched_lines.is_empty() {
                 let fuzzy_matches: Vec<&BankStatementLine> = bank_lines
                     .iter()
-                    .filter(|b| !consumed_bank_ids.contains(&b.id) && !exact_reserved_bank_ids.contains(&b.id))
+                    .filter(|b| {
+                        !consumed_bank_ids.contains(&b.id)
+                            && !exact_reserved_bank_ids.contains(&b.id)
+                    })
                     .filter(|b| b.currency == ev.currency && b.amount_minor == ev.amount_minor)
                     .filter(|b| {
-                        levenshtein(&normalize_ref(&b.payment_ref), &normalize_ref(&ev.payment_ref))
-                            <= self.config.max_fuzzy_distance
+                        levenshtein(
+                            &normalize_ref(&b.payment_ref),
+                            &normalize_ref(&ev.payment_ref),
+                        ) <= self.config.max_fuzzy_distance
                     })
                     .collect();
                 if !fuzzy_matches.is_empty() {
@@ -421,7 +432,10 @@ impl ReconciliationEngine {
                     currency: ev.currency,
                     evidence,
                 });
-            } else if total_bank_amount > 0 && total_bank_amount < ev.amount_minor && diff * 100 >= ev.amount_minor * 20 {
+            } else if total_bank_amount > 0
+                && total_bank_amount < ev.amount_minor
+                && diff * 100 >= ev.amount_minor * 20
+            {
                 // >=20% shortfall treated as partial settlement
                 evidence.push(format!(
                     "Partial settlement: bank settled {} {} of {} {} ({:.1}%)",
@@ -596,11 +610,11 @@ fn levenshtein(a: &str, b: &str) -> usize {
     let m = a_chars.len();
     let n = b_chars.len();
     let mut dp = vec![vec![0usize; n + 1]; m + 1];
-    for i in 0..=m {
-        dp[i][0] = i;
+    for (i, row) in dp.iter_mut().enumerate() {
+        row[0] = i;
     }
-    for j in 0..=n {
-        dp[0][j] = j;
+    for (j, cell) in dp[0].iter_mut().enumerate() {
+        *cell = j;
     }
     for i in 1..=m {
         for j in 1..=n {

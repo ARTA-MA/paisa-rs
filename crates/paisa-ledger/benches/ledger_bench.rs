@@ -17,8 +17,14 @@ fn bench_ledger_posting(c: &mut Criterion) {
                     description: "bench".to_string(),
                     reversal_of: None,
                     entries: vec![
-                        JournalEntry::debit(acc.gateway_clearing, Money::new(10_000 + i, Currency::USD)),
-                        JournalEntry::credit(acc.merchant_payable, Money::new(9_750 + i, Currency::USD)),
+                        JournalEntry::debit(
+                            acc.gateway_clearing,
+                            Money::new(10_000 + i, Currency::USD),
+                        ),
+                        JournalEntry::credit(
+                            acc.merchant_payable,
+                            Money::new(9_750 + i, Currency::USD),
+                        ),
                         JournalEntry::credit(acc.platform_revenue, Money::new(250, Currency::USD)),
                     ],
                     created_at: 1_764_900_000 + i,
