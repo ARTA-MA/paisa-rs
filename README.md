@@ -1,32 +1,80 @@
 # Paisa-rs
 
-Paisa-rs is a production-inspired, high-performance financial reconciliation and double-entry ledger engine written in Rust. It ingests payment events from multiple sources, normalizes them, records financial transactions through an immutable double-entry ledger, reconciles gateway transactions against bank settlements, identifies discrepancies, and allows complete deterministic replay of financial history.
+[![CI](https://github.com/Tuhin-SnapD/paisa-rs/actions/workflows/central-ci.yml/badge.svg)](https://github.com/Tuhin-SnapD/paisa-rs/actions/workflows/central-ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-2021%20edition-orange.svg)](Cargo.toml)
+[![Status](https://img.shields.io/badge/status-phases%201--7%20built%2C%20in--memory%20storage-orange.svg)](#what-works-today)
 
-Core guarantee: every accepted financial event is traceable, every posted journal is balanced, every duplicate is handled safely, and every financial state is reproducible.
+**A double-entry ledger and three-way reconciliation engine in Rust: ingest payment events, post balanced journals, match gateway transactions against bank settlements, and replay the whole history to prove it is deterministic.**
+
+Core guarantee: every accepted financial event is traceable, every posted journal is balanced, every duplicate is handled safely, and every financial state is reproducible from the same event sequence.
+
+> **Status: phases 1-7 are built and run in memory.** The ledger, ingestion parsers, three-way reconciliation, deterministic replay, REST API, CLI and dashboard all work against an in-process repository seeded from fixtures. PostgreSQL persistence (`sqlx`), Kafka/Redpanda streaming, a Tonic gRPC server and OpenTelemetry export are designed but **not implemented**: the schema in `migrations/001_init.sql` and the contract in `proto/paisa.proto` describe that work, they are not running code.
+
+## Quickstart
+
+Requires a Rust toolchain (stable). No database, no Docker, no API keys.
+
+```bash
+git clone https://github.com/Tuhin-SnapD/paisa-rs.git
+cd paisa-rs
+cargo build --workspace
+cargo test --workspace
+```
+
+Generate a synthetic day of payments and bank settlements, then reconcile it:
+
+```bash
+cargo run -p paisa-cli -- generate-fixtures --out-dir ./fixtures --count 100
+cargo run -p paisa-cli -- reconcile --events ./fixtures/day-01.jsonl --statements ./fixtures/bank-day-01.csv
+```
+
+Prove the ledger is deterministic: replay the same events into a shadow ledger and compare SHA-256 state hashes.
+
+```bash
+cargo run -p paisa-cli -- replay --date 2026-12-05 --source ./fixtures/day-01.jsonl --verify-determinism
+```
+
+Run the REST API with a seeded demo dataset, then the dashboard:
+
+```bash
+cargo run -p paisa-cli -- serve --host 127.0.0.1 --port 8080 --seed 120
+# http://127.0.0.1:8080/v1/health, /v1/overview, /v1/openapi.json
+cd dashboard && pnpm install && pnpm run dev    # http://127.0.0.1:5173
+```
+
+## What works today
+
+| Area | Built | Planned |
+|---|---|---|
+| Ledger | Double-entry postings in integer minor units, multi-currency totals, reversals, hierarchical rollups, historical balances, statements, SHA-256 state hashing, integrity verifier | — |
+| Ingestion | JSONL, CSV and MT940 parsers, schema normalization, deduplication, dead-letter isolation, synthetic workload generator | Kafka consumer groups |
+| Reconciliation | Three-way matching across gateway, bank and ledger: exact and fuzzy references, fee tolerance, timestamp windows, partial, aggregated and duplicate settlements, auditable exception resolution | — |
+| Replay | Full, date-range and offset scopes, shadow ledger, checkpoints, interrupted-run recovery, hash diffing | — |
+| Storage | Atomic in-memory repository with durable idempotency records, transactional outbox and an in-process topic/offset bus | PostgreSQL via `sqlx` (schema exists, adapter does not) |
+| API | Axum REST with an OpenAPI document at `/v1/openapi.json`, correlation IDs, Prometheus-format metrics | Tonic gRPC server, auth, tenant isolation, rate limiting |
+| Observability | Counter metrics, structured `tracing` logs, health endpoint | OpenTelemetry OTLP export, distributed traces |
+| Dashboard | React + TypeScript + Tailwind control plane over a labelled seeded dataset | — |
 
 ## Vision
 
-Paisa-rs is a deterministic financial truth engine. Given identical initial state, event sequence, configuration, rule versions, and engine version, the resulting ledger state is identical. It distinguishes event delivery guarantees from financial posting guarantees and demonstrates effectively-once financial effects through transactional database guarantees and durable deduplication.
+Paisa-rs is a deterministic financial truth engine. Given identical initial state, event sequence, configuration, rule versions, and engine version, the resulting ledger state is identical. It distinguishes event delivery guarantees from financial posting guarantees and demonstrates effectively-once financial effects through atomic storage guarantees and durable deduplication.
 
 ## Technology stack
 
-- Rust (primary language)
-- Tokio (async runtime)
-- Axum (REST APIs)
-- Tonic (gRPC)
-- SQLx (database access)
-- PostgreSQL (persistent storage)
-- rdkafka (Kafka integration)
-- Serde (serialization)
-- Proptest (property-based testing)
-- Criterion (benchmarking)
-- Tracing (structured logging)
-- Prometheus (metrics)
-- OpenTelemetry (distributed tracing)
-- Docker Compose (local infrastructure)
-- React + TypeScript (operations dashboard)
-- Tailwind CSS (styling)
-- Recharts (analytics visualizations)
+Built with:
+
+- Rust (2021 edition), Tokio, Axum for the REST API
+- Serde, `thiserror`, `clap`, `csv`
+- `tracing` for structured logging
+- `proptest` for ledger invariant properties, `criterion` for benchmarks
+- React + TypeScript + Tailwind CSS + Recharts for the dashboard
+
+Planned, referenced in schemas and design but not wired in yet:
+
+- `sqlx` and PostgreSQL for durable storage (phase 8)
+- `rdkafka` for Kafka/Redpanda ingestion (phase 9)
+- Tonic for the gRPC surface in `proto/paisa.proto`, and OpenTelemetry for trace export (phase 10)
 
 ## Architecture
 
@@ -95,7 +143,7 @@ cargo run -p paisa-cli -- verify-ledger --source ./fixtures/day-01.jsonl
 
 ## Event ingestion subsystem
 
-Ingestion sources: Kafka topics, REST API, CSV bank statements, MT940 bank statements, JSONL bulk imports. Canonical `PaymentEvent` includes event id, idempotency key, source system, payment reference, merchant id, amount in integer minor units, currency, payment status, event type, event timestamp, received timestamp, metadata, schema version.
+Ingestion sources: REST API, JSONL bulk imports, CSV and MT940 bank statements. Kafka consumption is planned (phase 9). Canonical `PaymentEvent` includes event id, idempotency key, source system, payment reference, merchant id, amount in integer minor units, currency, payment status, event type, event timestamp, received timestamp, metadata, schema version.
 
 Supports validation, schema versioning, normalization, duplicate detection, out-of-order events, configurable retry policies, exponential backoff, dead-letter queues, backpressure, consumer concurrency, graceful shutdown. A synthetic event generator produces realistic payment workloads including malformed, duplicated, delayed, and out-of-order events.
 
@@ -155,7 +203,7 @@ REST endpoints:
 - GET /v1/metrics
 - GET /v1/health
 
-Equivalent gRPC services. OpenAPI docs, protobuf definitions, validation, pagination, structured errors, auth-ready middleware, tenant isolation, rate limiting, request correlation IDs.
+The OpenAPI document is served at `/v1/openapi.json`. `proto/paisa.proto` defines the planned gRPC surface, but no server is generated yet. Auth, tenant isolation and rate limiting are planned (phase 11); request correlation IDs are implemented.
 
 ## Operations dashboard
 
@@ -163,7 +211,7 @@ React + TypeScript control plane: dark-first, charcoal/navy backgrounds, restrai
 
 ## Observability
 
-Prometheus metrics, structured JSON logging, OpenTelemetry tracing, distributed trace correlation, health checks.
+Prometheus-format metrics at `/v1/metrics/prometheus`, structured JSON logging via `tracing`, and a health endpoint. OpenTelemetry trace export is planned (phase 10).
 
 ## Roadmap
 
@@ -187,4 +235,4 @@ Prometheus metrics, structured JSON logging, OpenTelemetry tracing, distributed 
 
 ## License
 
-MIT (placeholder).
+MIT, see [LICENSE](LICENSE).

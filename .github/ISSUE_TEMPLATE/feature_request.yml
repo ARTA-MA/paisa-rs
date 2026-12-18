@@ -1,0 +1,32 @@
+name: Feature proposal
+description: Propose a capability or a roadmap phase
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve
+      description: The financial or operational question that cannot be answered today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: Behaviour, inputs, invariants it must preserve, and how it would be tested.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Ledger
+        - Ingestion
+        - Reconciliation
+        - Replay
+        - Storage (PostgreSQL, sqlx)
+        - Streaming (Kafka)
+        - API surface (REST, gRPC)
+        - Observability
+        - Dashboard

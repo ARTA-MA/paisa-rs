@@ -1,0 +1,41 @@
+name: Bug report
+description: A correctness, reconciliation or determinism problem
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did the engine do, and what should it have done?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The command or request, plus a redacted event or statement sample.
+      placeholder: |
+        cargo run -p paisa-cli -- reconcile --events ./fixtures/day-01.jsonl --statements ./fixtures/bank-day-01.csv
+        expected: PARTIAL_SETTLEMENT for ref TXN-1042
+        actual: FULLY_MATCHED
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Ledger posting and invariants
+        - Ingestion and parsing
+        - Reconciliation matching
+        - Deterministic replay
+        - REST API
+        - CLI
+        - Dashboard
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit
+      placeholder: main @ a1b2c3d
